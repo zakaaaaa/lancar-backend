@@ -1,0 +1,284 @@
+openapi: 3.0.3
+info:
+  title: SIPENSI Backend API
+  description: |
+    Dokumentasi resmi REST API SIPENSI untuk kebutuhan Auth, Admin, Dosen,
+    Mahasiswa, serta fitur Absensi online berbasis geolocation dan kamera realtime.
+
+    Semua endpoint `auth:sanctum` membutuhkan header `Authorization: Bearer {token}`.
+  version: 1.0.0
+servers:
+  - url: https://sipensi.local/api
+    description: Server produksi / staging
+  - url: http://localhost:8000/api
+    description: Server lokal (artisan serve)
+tags:
+  - name: Auth
+  - name: Admin
+  - name: Dosen
+  - name: Mahasiswa
+  - name: Absensi
+components:
+  securitySchemes:
+    sanctumAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, dosen, mahasiswa]
+    Absensi:
+      type: object
+      properties:
+        id:
+          type: integer
+        mahasiswa_id:
+          type: integer
+        jadwal_seminar_id:
+          type: integer
+        foto:
+          type: string
+        latitude:
+          type: number
+          format: float
+        longitude:
+          type: number
+          format: float
+        alamat:
+          type: string
+        waktu_absen:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [hadir, terlambat, tidak_hadir]
+        keterangan:
+          type: string
+paths:
+  /register:
+    post:
+      tags: [Auth]
+      summary: Registrasi user baru
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                role:
+                  type: string
+                  enum: [admin, dosen, mahasiswa]
+      responses:
+        '201':
+          description: Registrasi berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+  /login:
+    post:
+      tags: [Auth]
+      summary: Login & generate token Sanctum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login sukses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Kredensial salah
+  /logout:
+    post:
+      tags: [Auth]
+      security:
+        - sanctumAuth: []
+      summary: Logout dan revoke token
+      responses:
+        '200':
+          description: Logout sukses
+  /me:
+    get:
+      tags: [Auth]
+      security:
+        - sanctumAuth: []
+      summary: Ambil profil user yang sedang login
+      responses:
+        '200':
+          description: Detail user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+  /mahasiswa/pendaftaran:
+    get:
+      tags: [Mahasiswa]
+      security:
+        - sanctumAuth: []
+      summary: Lihat pendaftaran seminar aktif milik mahasiswa
+      responses:
+        '200':
+          description: Data pendaftaran terbaru
+    post:
+      tags: [Mahasiswa]
+      security:
+        - sanctumAuth: []
+      summary: Buat pendaftaran seminar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [judul_laporan, dosen_pembimbing_id]
+    put:
+      tags: [Mahasiswa]
+      security:
+        - sanctumAuth: []
+      summary: Update pendaftaran tertentu
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+  /mahasiswa/jadwal-seminar:
+    get:
+      tags: [Mahasiswa]
+      security:
+        - sanctumAuth: []
+      summary: Ambil jadwal seminar terbaru
+  /mahasiswa/nilai:
+    get:
+      tags: [Mahasiswa]
+      security:
+        - sanctumAuth: []
+      summary: Lihat nilai seminar
+  /mahasiswa/absensi:
+    post:
+      tags: [Absensi]
+      security:
+        - sanctumAuth: []
+      summary: Absen seminar dengan foto & geolocation
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - jadwal_seminar_id
+                - foto
+                - latitude
+                - longitude
+              properties:
+                jadwal_seminar_id:
+                  type: integer
+                foto:
+                  type: string
+                  format: binary
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+                alamat:
+                  type: string
+      responses:
+        '201':
+          description: Absensi sukses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Absensi'
+        '400':
+          description: Sudah absen atau lokasi invalid
+        '422':
+          description: Validasi gagal
+  /mahasiswa/absensi/history:
+    get:
+      tags: [Absensi]
+      security:
+        - sanctumAuth: []
+      summary: Riwayat absensi mahasiswa
+      responses:
+        '200':
+          description: Daftar absensi
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Absensi'
+  /admin/absensi/jadwal/{jadwalId}:
+    get:
+      tags: [Absensi]
+      security:
+        - sanctumAuth: []
+      summary: Rekap absensi per jadwal (Admin)
+      parameters:
+        - name: jadwalId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Daftar absensi
+  /dosen/absensi/jadwal/{jadwalId}:
+    get:
+      tags: [Absensi]
+      security:
+        - sanctumAuth: []
+      summary: Rekap absensi per jadwal (Dosen)
+      parameters:
+        - name: jadwalId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Daftar absensi
+
+# Catatan:
+# - Endpoint admin/dosen lain (dashboard, CRUD) bisa dilengkapi mengikuti pola di atas.
+# - Jika struktur respons detail dibutuhkan, tambahkan schema tambahan dalam components.
+
